@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Chat — Powered by Cloudflare Workers &amp; Gemini</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 h-screen flex flex-col">
+  <header class="border-b border-slate-800 bg-slate-900/80 px-4 py-3 flex items-center justify-between">
+    <div>
+      <h1 class="text-lg font-bold text-emerald-400">Chat Assistant</h1>
+      <p class="text-xs text-slate-400">Ask questions, brainstorm ideas, write copy or code</p>
+    </div>
+    <button id="clearBtn" type="button"
+      class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">
+      New Chat
+    </button>
+  </header>
+
+  <main id="chatLog" class="flex-1 overflow-y-auto p-4 space-y-4 max-w-3xl w-full mx-auto">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 text-sm text-slate-300">
+      Hey! What would you like to chat about, brainstorm, or build today?
+    </div>
+  </main>
+
+  <div id="errBanner" class="hidden max-w-3xl w-full mx-auto px-4 pb-2">
+    <div id="errText" class="bg-red-950/80 border border-red-700 text-red-200 rounded-xl px-3.5 py-2 text-xs"></div>
+  </div>
+
+  <footer class="border-t border-slate-800 bg-slate-900/90 p-3">
+    <form id="chatForm" class="max-w-3xl mx-auto flex gap-2">
+      <input id="promptInput" type="text" required autocomplete="off"
+        placeholder="Message your AI assistant..."
+        class="flex-1 rounded-xl bg-slate-800 border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-400" />
+      <button id="sendBtn" type="submit"
+        class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition">
+        Send
+      </button>
+    </form>
+  </footer>
+
+  <script>
+    const chatLog = document.getElementById("chatLog");
+    const chatForm = document.getElementById("chatForm");
+    const promptInput = document.getElementById("promptInput");
+    const sendBtn = document.getElementById("sendBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const errBanner = document.getElementById("errBanner");
+    const errText = document.getElementById("errText");
+
+    let history = [];
+
+    function appendBubble(role, text) {
+      const wrap = document.createElement("div");
+      wrap.className = role === "user" ? "flex justify-end" : "flex justify-start";
+
+      const bubble = document.createElement("div");
+      bubble.className =
+        role === "user"
+          ? "max-w-[85%] rounded-2xl bg-emerald-500 text-slate-950 px-4 py-2.5 text-sm font-medium whitespace-pre-wrap"
+          : "max-w-[85%] rounded-2xl bg-slate-900 border border-slate-800 text-slate-100 px-4 py-2.5 text-sm whitespace-pre-wrap leading-relaxed";
+      bubble.textContent = text;
+
+      wrap.appendChild(bubble);
+      chatLog.appendChild(wrap);
+      chatLog.scrollTop = chatLog.scrollHeight;
+      return bubble;
+    }
+
+    clearBtn.addEventListener("click", () => {
+      history = [];
+      errBanner.classList.add("hidden");
+      chatLog.innerHTML = `
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 text-sm text-slate-300">
+          New chat started. Ask anything!
+        </div>
+      `;
+    });
+
+    chatForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = promptInput.value.trim();
+      if (!text) return;
+
+      errBanner.classList.add("hidden");
+      promptInput.value = "";
+      sendBtn.disabled = true;
+      sendBtn.textContent = "...";
+
+      history.push({ role: "user", text });
+      appendBubble("user", text);
+      const thinkingBubble = appendBubble("assistant", "Thinking...");
+
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messages: history })
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to get response.");
+
+        thinkingBubble.textContent = data.reply;
+        history.push({ role: "assistant", text: data.reply });
+      } catch (err) {
+        thinkingBubble.textContent = "Could not complete reply.";
+        errText.textContent = err.message;
+        errBanner.classList.remove("hidden");
+      } finally {
+        sendBtn.disabled = false;
+        sendBtn.textContent = "Send";
+        promptInput.focus();
+      }
+    });
+  </script>
+</body>
+</html>
